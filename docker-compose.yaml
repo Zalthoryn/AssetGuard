@@ -1,0 +1,61 @@
+services:
+  app:
+    build: .
+    container_name: assetguard_app
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    volumes:
+      - .:/app
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      - db
+      - redis
+    networks:
+      - assetguard_network
+
+  db:
+    image: postgres:15-alpine
+    container_name: assetguard_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
+    ports:
+      - "5432:5432"
+    networks:
+      - assetguard_network
+
+  redis:
+    image: redis:7-alpine
+    container_name: assetguard_redis
+    ports:
+      - "6379:6379"
+    networks:
+      - assetguard_network
+
+  worker:
+    build: .
+    container_name: assetguard_worker
+    command: celery -A app.worker.celery_app worker --loglevel=info
+    volumes:
+      - .:/app
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      - app
+      - redis
+    networks:
+      - assetguard_network
+
+networks:
+  assetguard_network:
+    driver: bridge
+
+volumes:
+  postgres_data:
